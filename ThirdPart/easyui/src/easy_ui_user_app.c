@@ -186,7 +186,7 @@ void EasyUIKeyActionMonitor() // Interrupt trigger, No EasyUIDelay_ms(xx)
 #endif
 }
 
-char *EasyUIVersion = "Ver. 3.6.1";
+char *EasyUIVersion = "Ver. 3.6.2";
 void PageAbout(EasyUIPage_t *page)
 {
   static uint8_t pageIndex = 0;
@@ -720,11 +720,11 @@ SysDisplayMode_e disp_mode = DISP_MODE_MOTION;
 /* ---------------- 自动演示模式 ---------------- */
 #define AUTO_SWITCH_PERIOD_MS (3U * 60U * 1000U) /* 3 分钟换一次动画/频谱风格 */
 #define AUTO_MUSIC_TIMEOUT_MS 10000U             /* 10 秒没音乐回 MOTION */
-#define AUTO_MUSIC_CONFIRM_VOTES 8               /* 100ms 采样一次，连续 0.8 秒确认 */
+#define AUTO_MUSIC_CONFIRM_VOTES 5               /* 100ms 采样一次，连续 0.5 秒确认 */
 #define AUTO_DETECT_PERIOD_MS 100U
-#define AUTO_MUSIC_MIN_LEVEL 120U  /* 三个频段峰值之和的下限 */
-#define AUTO_MUSIC_BAND_MIN 80U    /* 中频至少要有约 4 根柱子的峰值 */
-#define AUTO_MUSIC_STRONG_LEVEL 300U /* 响度足够大时的快速确认门限 */
+#define AUTO_MUSIC_MIN_LEVEL 80U   /* 三个频段峰值之和的下限 */
+#define AUTO_MUSIC_BAND_MIN 55U    /* 中频至少要有约 3 根柱子的峰值 */
+#define AUTO_MUSIC_STRONG_LEVEL 200U /* 响度足够大时的快速确认门限 */
 #define AUTO_MUSIC_VOTE_MAX 30
 
 static uint32_t auto_switch_tick = 0;
@@ -1043,8 +1043,8 @@ static uint8_t auto_music_detected(void)
 
   /* 纯说话：中频峰值远远压过低频和高频，尤其 3k 以上几乎没有能量。
    * 原来的 1.5 倍太容易把流行乐里正常的人声误判成说话，这里放宽到
-   * 中频 > 5 倍低频、> 16 倍高频才否决。 */
-  if (mid_max > low_max * 5 && mid_max > high_max * 16)
+   * 中频 > 6 倍低频、> 18 倍高频才否决。 */
+  if (mid_max > low_max * 6 && mid_max > high_max * 18)
     return 0;
 
   /* 音乐：不再要求低频/高频“压过”中频，只要不弱太多就放行。
