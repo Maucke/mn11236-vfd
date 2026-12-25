@@ -186,7 +186,7 @@ void EasyUIKeyActionMonitor() // Interrupt trigger, No EasyUIDelay_ms(xx)
 #endif
 }
 
-char *EasyUIVersion = "Ver. 3.6.2";
+char *EasyUIVersion = "Ver. 3.6.3";
 void PageAbout(EasyUIPage_t *page)
 {
   static uint8_t pageIndex = 0;
@@ -720,11 +720,11 @@ SysDisplayMode_e disp_mode = DISP_MODE_MOTION;
 /* ---------------- 自动演示模式 ---------------- */
 #define AUTO_SWITCH_PERIOD_MS (3U * 60U * 1000U) /* 3 分钟换一次动画/频谱风格 */
 #define AUTO_MUSIC_TIMEOUT_MS 10000U             /* 10 秒没音乐回 MOTION */
-#define AUTO_MUSIC_CONFIRM_VOTES 5               /* 100ms 采样一次，连续 0.5 秒确认 */
+#define AUTO_MUSIC_CONFIRM_VOTES 12              /* 100ms 采样一次，连续约 1.2 秒确认 */
 #define AUTO_DETECT_PERIOD_MS 100U
-#define AUTO_MUSIC_MIN_LEVEL 80U   /* 三个频段峰值之和的下限 */
-#define AUTO_MUSIC_BAND_MIN 55U    /* 中频至少要有约 3 根柱子的峰值 */
-#define AUTO_MUSIC_STRONG_LEVEL 200U /* 响度足够大时的快速确认门限 */
+#define AUTO_MUSIC_MIN_LEVEL 200U  /* 三个频段峰值之和的下限 */
+#define AUTO_MUSIC_BAND_MIN 120U   /* 中频至少要有约 6 根柱子的峰值 */
+#define AUTO_MUSIC_STRONG_LEVEL 500U /* 响度足够大时的快速确认门限 */
 #define AUTO_MUSIC_VOTE_MAX 30
 
 static uint32_t auto_switch_tick = 0;
@@ -1042,19 +1042,21 @@ static uint8_t auto_music_detected(void)
     return 0;
 
   /* 纯说话：中频峰值远远压过低频和高频，尤其 3k 以上几乎没有能量。
-   * 原来的 1.5 倍太容易把流行乐里正常的人声误判成说话，这里放宽到
-   * 中频 > 6 倍低频、> 18 倍高频才否决。 */
-  if (mid_max > low_max * 6 && mid_max > high_max * 18)
+   * 环境声和电视人声很容易让中频单独变强，这里收紧到
+   * 中频 > 4 倍低频、> 12 倍高频就否决。 */
+  if (mid_max > low_max * 4 && mid_max > high_max * 12)
     return 0;
 
-  /* 音乐：不再要求低频/高频“压过”中频，只要不弱太多就放行。
-   * 满足任意一条即可。 */
+  /* 音乐：不再要求低频/高频“压过”中频，但两侧都要有实际能量，
+   * 避免环境噪声仅凭单个频段过关。满足任意一条即可。 */
   if (low_max >= AUTO_MUSIC_BAND_MIN &&
+      high_max >= AUTO_MUSIC_BAND_MIN / 4 &&
       low_max * 4 >= mid_max * 3 && high_max * 16 >= mid_max)
     return 1; /* 低频鼓点/贝斯够强，同时有一点高频，排除纯工频嗡声 */
   if (high_max >= AUTO_MUSIC_BAND_MIN / 2 &&
+      low_max >= AUTO_MUSIC_BAND_MIN / 4 &&
       high_max * 3 >= mid_max)
-    return 1; /* 高频镲片/合成器 */
+    return 1; /* 高频镲片/合成器，仍要求有一点低频托底 */
   if (low_max >= AUTO_MUSIC_BAND_MIN &&
       high_max >= AUTO_MUSIC_BAND_MIN / 2 &&
       low_max * 2 >= mid_max && high_max * 8 >= mid_max)
@@ -1084,8 +1086,10 @@ static void auto_music_tick(uint32_t now)
   }
   else
   {
-    if (auto_music_votes > 0)
-      auto_music_votes--;
+    if (auto_music_votes > 1)
+      auto_music_votes -= 2;
+    else
+      auto_music_votes = 0;
     if (auto_music_on && (now - auto_music_last >= AUTO_MUSIC_TIMEOUT_MS))
     {
       auto_music_on = 0;
