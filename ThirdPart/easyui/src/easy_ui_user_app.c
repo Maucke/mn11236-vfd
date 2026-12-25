@@ -186,7 +186,7 @@ void EasyUIKeyActionMonitor() // Interrupt trigger, No EasyUIDelay_ms(xx)
 #endif
 }
 
-char *EasyUIVersion = "Ver. 3.6.5";
+char *EasyUIVersion = "Ver. 3.6.6";
 void PageAbout(EasyUIPage_t *page)
 {
   static uint8_t pageIndex = 0;
@@ -720,11 +720,12 @@ SysDisplayMode_e disp_mode = DISP_MODE_MOTION;
 /* ---------------- 自动演示模式 ---------------- */
 #define AUTO_SWITCH_PERIOD_MS (3U * 60U * 1000U) /* 3 分钟换一次动画/频谱风格 */
 #define AUTO_MUSIC_TIMEOUT_MS 10000U             /* 10 秒没音乐回 MOTION */
-#define AUTO_MUSIC_CONFIRM_VOTES 11              /* 100ms 采样一次，连续约 1.1 秒确认 */
+#define AUTO_MUSIC_CONFIRM_VOTES 10              /* 100ms 采样一次，连续约 1.0 秒确认 */
+#define AUTO_MUSIC_KEEP_VOTES 6                  /* 已进入后，票数达到 6 票才给退出计时续命 */
 #define AUTO_DETECT_PERIOD_MS 100U
-#define AUTO_MUSIC_MIN_LEVEL 180U  /* 三个频段峰值之和的下限 */
-#define AUTO_MUSIC_BAND_MIN 110U   /* 中频至少要有约 5~6 根柱子的峰值 */
-#define AUTO_MUSIC_STRONG_LEVEL 450U /* 响度足够大时的快速确认门限 */
+#define AUTO_MUSIC_MIN_LEVEL 170U  /* 三个频段峰值之和的下限 */
+#define AUTO_MUSIC_BAND_MIN 100U   /* 中频至少要有约 5 根柱子的峰值 */
+#define AUTO_MUSIC_STRONG_LEVEL 420U /* 响度足够大时的快速确认门限 */
 #define AUTO_MUSIC_VOTE_MAX 30
 
 static uint32_t auto_switch_tick = 0;
@@ -1043,8 +1044,8 @@ static uint8_t auto_music_detected(void)
 
   /* 纯说话：中频峰值远远压过低频和高频，尤其 3k 以上几乎没有能量。
    * 环境声和电视人声很容易让中频单独变强，这里收紧到
-   * 中频 > 4 倍低频、> 13 倍高频就否决。 */
-  if (mid_max > low_max * 4 && mid_max > high_max * 13)
+   * 中频 > 4 倍低频、> 14 倍高频就否决。 */
+  if (mid_max > low_max * 4 && mid_max > high_max * 14)
     return 0;
 
   /* 音乐：不再要求低频/高频“压过”中频，但两侧都要有实际能量，
@@ -1078,23 +1079,28 @@ static void auto_music_tick(uint32_t now)
 
   if (auto_music_detected())
   {
-    auto_music_last = now;
     if (auto_music_votes < AUTO_MUSIC_VOTE_MAX)
       auto_music_votes++;
-    if (auto_music_votes >= AUTO_MUSIC_CONFIRM_VOTES)
+
+    if (!auto_music_on && auto_music_votes >= AUTO_MUSIC_CONFIRM_VOTES)
       auto_music_on = 1;
+
+    /* 已进入频谱后，只有票数还保持一定积累才续命；偶发一次环境噪声
+     * 最多让票数 +1，不足以重置 10 秒退出计时。 */
+    if (auto_music_on && auto_music_votes >= AUTO_MUSIC_KEEP_VOTES)
+      auto_music_last = now;
   }
   else
   {
-    if (auto_music_votes > 1)
-      auto_music_votes -= 2;
-    else
-      auto_music_votes = 0;
-    if (auto_music_on && (now - auto_music_last >= AUTO_MUSIC_TIMEOUT_MS))
-    {
-      auto_music_on = 0;
-      auto_music_votes = 0;
-    }
+    if (auto_music_votes > 0)
+      auto_music_votes--;
+  }
+
+  /* 退出计时独立于“本次是否检测到”，避免检测函数偶发为真时永远不进这里 */
+  if (auto_music_on && (now - auto_music_last >= AUTO_MUSIC_TIMEOUT_MS))
+  {
+    auto_music_on = 0;
+    auto_music_votes = 0;
   }
 }
 
